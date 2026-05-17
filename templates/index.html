@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Système de présences — Reconnaissance faciale</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f4f6f9; color: #1a1a2e; }
+    header { background: #185FA5; color: white; padding: 1rem 2rem; display: flex; align-items: center; gap: 12px; }
+    header h1 { font-size: 1.2rem; font-weight: 600; }
+    .container { max-width: 1100px; margin: 2rem auto; padding: 0 1.5rem; display: grid; gap: 1.5rem; }
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+    .stat-card { background: white; border-radius: 12px; padding: 1.2rem 1.5rem; border: 1px solid #e2e8f0; }
+    .stat-label { font-size: 12px; color: #64748b; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .05em; }
+    .stat-value { font-size: 28px; font-weight: 700; }
+    .stat-value.blue  { color: #185FA5; }
+    .stat-value.green { color: #1D9E75; }
+    .stat-value.red   { color: #E24B4A; }
+    .stat-value.amber { color: #BA7517; }
+    .card { background: white; border-radius: 12px; padding: 1.5rem; border: 1px solid #e2e8f0; }
+    .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; color: #1a1a2e; }
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 1rem; }
+    input, select { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; font-size: 14px; flex: 1; min-width: 140px; background: white; cursor: pointer; }
+    input:focus, select:focus { outline: none; border-color: #185FA5; box-shadow: 0 0 0 3px rgba(24,95,165,0.1); }
+    select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; }
+    select option[value=""] { color: #94a3b8; }
+    .btn { border: none; border-radius: 8px; padding: 10px 20px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all .15s; }
+    .btn-primary { background: #185FA5; color: white; }
+    .btn-primary:hover { background: #0C447C; }
+    .btn-scan  { background: #1D9E75; color: white; font-size: 1rem; padding: 14px 0; width: 48%; border-radius: 10px; }
+    .btn-scan:hover  { background: #0F6E56; }
+    .btn-entree { background: #7C3AED; color: white; font-size: 1rem; padding: 14px 0; width: 48%; border-radius: 10px; }
+    .btn-entree:hover { background: #5B21B6; }
+    .btn-entree.actif { background: #E24B4A; }
+    .btn-entree.actif:hover { background: #b91c1c; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-row { display: flex; gap: 12px; margin-top: 10px; }
+    .student-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .student-card { border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 12px; text-align: center; transition: all .3s; }
+    .student-card.present  { border-color: #1D9E75; background: #E1F5EE; }
+    .student-card.absent   { border-color: #E24B4A; background: #FCEBEB; }
+    .student-card.scanning { border-color: #378ADD; background: #E6F1FB; animation: pulse .6s ease-in-out infinite alternate; }
+    @keyframes pulse { from { opacity: .7; } to { opacity: 1; } }
+    .avatar { width: 44px; height: 44px; border-radius: 50%; background: #B5D4F4; color: #0C447C; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; margin: 0 auto 8px; }
+    .student-name   { font-size: 12px; font-weight: 600; color: #1a1a2e; }
+    .student-status { font-size: 11px; margin-top: 4px; color: #64748b; }
+    .student-status.p { color: #085041; }
+    .student-status.a { color: #791F1F; }
+    .progress-bar { background: #e2e8f0; border-radius: 4px; height: 6px; overflow: hidden; margin: 10px 0; }
+    .progress-fill { height: 100%; background: #185FA5; border-radius: 4px; transition: width .2s; }
+    .log { background: #1a1a2e; border-radius: 8px; padding: 12px; font-family: monospace; font-size: 12px; max-height: 150px; overflow-y: auto; }
+    .log p { margin: 2px 0; }
+    .log .ok  { color: #5DCAA5; }
+    .log .err { color: #F09595; }
+    .log .inf { color: #85B7EB; }
+    .log .warn { color: #FBBF24; }
+    .mode-entree-box { background: #F5F3FF; border: 1.5px solid #7C3AED; border-radius: 10px; padding: 14px; margin-bottom: 12px; font-size: 13px; color: #5B21B6; display: none; }
+    .mode-entree-box.visible { display: block; }
+    .mode-entree-box strong { font-size: 15px; display: block; margin-bottom: 4px; }
+    .duree-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; color: #64748b; }
+    .duree-row input { max-width: 80px; flex: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+    <rect x="14" y="2" width="8" height="6" rx="1" stroke="white" fill="none"/>
+    <line x1="16" y1="5" x2="20" y2="5" stroke="white"/>
+  </svg>
+  <h1>Gestion des présences — Reconnaissance faciale</h1>
+</header>
+
+<div class="container">
+
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-label">Total élèves</div>
+      <div class="stat-value blue" id="s-total">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Présents</div>
+      <div class="stat-value green" id="s-present">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Absents</div>
+      <div class="stat-value red" id="s-absent">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Durée</div>
+      <div class="stat-value amber" id="s-duree">—</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Créer un cours</h2>
+    <div class="form-row">
+      <select id="matiere">
+        <option value="">— Choisir la matière —</option>
+        <option value="Cloud Computing">☁️ Cloud Computing</option>
+        <option value="Introduction to Cybersecurity">🔐 Introduction to Cybersecurity</option>
+        <option value="Infographie">🎨 Infographie</option>
+        <option value="Operating Research">📊 Operating Research</option>
+        <option value="Machine Learning">🤖 Machine Learning</option>
+      </select>
+      <input type="text" id="professeur" placeholder="Nom du professeur">
+      <select id="salle">
+        <option value="">— Choisir la salle —</option>
+        <option value="B1-1.02">B1-1.02</option>
+        <option value="B1-1.05">B1-1.05</option>
+        <option value="B1-2.12">B1-2.12</option>
+        <option value="B1-2.08">B1-2.08</option>
+        <option value="B2-0.01">B2-0.01</option>
+        <option value="B2-1.14">B2-1.14</option>
+        <option value="Amphi 1">Amphi 1</option>
+        <option value="Amphi 2">Amphi 2</option>
+        <option value="Amphi 4">Amphi 4</option>
+        <option value="Labo Informatique">Labo Informatique</option>
+      </select>
+      <button class="btn btn-primary" onclick="creerCours()">Créer le cours</button>
+    </div>
+    <p id="cours-info" style="font-size:13px; color:#64748b;"></p>
+  </div>
+
+  <div class="card">
+    <h2>Ajouter un élève</h2>
+    <div class="form-row">
+      <input type="text" id="prenom" placeholder="Prénom">
+      <input type="text" id="nom" placeholder="Nom">
+      <button class="btn btn-primary" onclick="ajouterEleve()">Ajouter</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Liste de la classe</h2>
+    <div class="student-grid" id="student-grid">
+      <p style="color:#64748b; font-size:13px;">Aucun élève enregistré.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Reconnaissance faciale</h2>
+    <div class="progress-bar"><div class="progress-fill" id="progress" style="width:0%"></div></div>
+
+    <!-- Info mode entrée -->
+    <div class="mode-entree-box" id="box-entree">
+      <strong>🟣 Mode Entrée actif</strong>
+      La caméra s'est ouverte sur ton écran. Chaque élève qui passe devant est marqué présent automatiquement.
+      Appuie sur <strong>Q</strong> dans la fenêtre caméra pour terminer le scan.
+    </div>
+
+    <!-- Durée mode entrée -->
+    <div class="duree-row">
+      <span>Durée mode entrée :</span>
+      <input type="number" id="duree-entree" value="10" min="1" max="60">
+      <span>minutes</span>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-scan" id="btn-scan" onclick="lancerScan()">
+        📸 Scan rapide (5s)
+      </button>
+      <button class="btn btn-entree" id="btn-entree" onclick="lancerModeEntree()">
+        🚪 Mode Entrée
+      </button>
+    </div>
+
+    <div class="log" id="log" style="margin-top:12px;">
+      <p class="inf">[ Système prêt ]</p>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  let coursId = null;
+  let eleves  = [];
+  let modeEntreeActif = false;
+
+  async function chargerEleves() {
+    const res  = await fetch('/api/eleves');
+    const data = await res.json();
+    eleves     = data.eleves;
+    document.getElementById('s-total').textContent = eleves.length;
+    afficherEleves(eleves.map(e => ({ ...e, statut: 'waiting' })));
+  }
+
+  function afficherEleves(liste) {
+    const grid = document.getElementById('student-grid');
+    if (!liste.length) {
+      grid.innerHTML = '<p style="color:#64748b;font-size:13px;">Aucun élève enregistré.</p>';
+      return;
+    }
+    grid.innerHTML = liste.map(e => {
+      const initials = (e.prenom[0] + e.nom[0]).toUpperCase();
+      const cls    = e.statut === 'present' ? 'present' : e.statut === 'absent' ? 'absent' : e.statut === 'scanning' ? 'scanning' : '';
+      const stLabel = e.statut === 'present' ? 'Présent ✓' : e.statut === 'absent' ? 'Absent ✗' : e.statut === 'scanning' ? 'En attente...' : '—';
+      const stCls  = e.statut === 'present' ? 'p' : e.statut === 'absent' ? 'a' : '';
+      return `
+        <div class="student-card ${cls}" id="card-${e.id}">
+          <div class="avatar">${initials}</div>
+          <div class="student-name">${e.prenom} ${e.nom}</div>
+          <div class="student-status ${stCls}" id="status-${e.id}">${stLabel}</div>
+        </div>`;
+    }).join('');
+  }
+
+  function marquerPresent(nom) {
+    const eleve = eleves.find(e => `${e.prenom} ${e.nom}` === nom);
+    if (!eleve) return;
+    const card   = document.getElementById('card-' + eleve.id);
+    const status = document.getElementById('status-' + eleve.id);
+    if (card)   card.className   = 'student-card present';
+    if (status) { status.className = 'student-status p'; status.textContent = 'Présent ✓'; }
+    document.getElementById('s-present').textContent =
+      document.querySelectorAll('.student-card.present').length;
+  }
+
+  function addLog(msg, type = 'inf') {
+    const log = document.getElementById('log');
+    const p   = document.createElement('p');
+    p.className = type;
+    const ts  = new Date().toLocaleTimeString('fr-FR');
+    p.textContent = `[${ts}] ${msg}`;
+    log.appendChild(p);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  async function creerCours() {
+    const matiere    = document.getElementById('matiere').value;
+    const professeur = document.getElementById('professeur').value.trim();
+    const salle      = document.getElementById('salle').value;
+    if (!matiere || !professeur) { alert('Choisis une matière et renseigne le professeur.'); return; }
+    const res  = await fetch('/api/cours', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({matiere, professeur, salle}) });
+    const data = await res.json();
+    coursId = data.cours_id;
+    document.getElementById('cours-info').textContent = `Cours créé (ID: ${coursId}) — ${matiere} / ${professeur}`;
+    addLog(`Cours créé : ${matiere} par ${professeur}`, 'ok');
+  }
+
+  async function ajouterEleve() {
+    const nom    = document.getElementById('nom').value.trim();
+    const prenom = document.getElementById('prenom').value.trim();
+    if (!nom || !prenom) { alert('Remplis le nom et prénom.'); return; }
+    await fetch('/api/eleves', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({nom, prenom}) });
+    addLog(`Élève ajouté : ${prenom} ${nom}`, 'ok');
+    document.getElementById('nom').value    = '';
+    document.getElementById('prenom').value = '';
+    chargerEleves();
+  }
+
+  // ── Scan rapide 5 secondes ────────────────────────────────────
+  async function lancerScan() {
+    if (!coursId) { alert('Crée d\'abord un cours.'); return; }
+    if (!eleves.length) { alert('Ajoute d\'abord des élèves.'); return; }
+    const btn = document.getElementById('btn-scan');
+    btn.disabled = true; btn.textContent = '⏳ Scan en cours...';
+    afficherEleves(eleves.map(e => ({ ...e, statut: 'scanning' })));
+    addLog('Caméra activée — scan rapide en cours...', 'inf');
+    let prog = 0;
+    const interval = setInterval(() => { prog = Math.min(prog + 2, 95); document.getElementById('progress').style.width = prog + '%'; }, 100);
+    try {
+      const res  = await fetch('/api/scan', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ cours_id: coursId }) });
+      const data = await res.json();
+      clearInterval(interval);
+      document.getElementById('progress').style.width = '100%';
+      const elevesAvecStatut = eleves.map(e => {
+        const r = data.resultats.find(x => x.eleve_id === e.id);
+        return { ...e, statut: r ? r.statut : 'absent' };
+      });
+      afficherEleves(elevesAvecStatut);
+      document.getElementById('s-present').textContent = data.presents;
+      document.getElementById('s-absent').textContent  = data.absents;
+      document.getElementById('s-duree').textContent   = data.duree_sec + 's';
+      addLog(`Scan terminé en ${data.duree_sec}s — ${data.presents} présents, ${data.absents} absents`, 'ok');
+    } catch (e) {
+      clearInterval(interval);
+      addLog('Erreur : ' + e.message, 'err');
+    }
+    btn.disabled = false; btn.textContent = '📸 Scan rapide (5s)';
+  }
+
+  // ── Mode Entrée (polling) ─────────────────────────────────────
+  async function lancerModeEntree() {
+    if (!coursId) { alert('Crée d\'abord un cours.'); return; }
+    if (!eleves.length) { alert('Ajoute d\'abord des élèves.'); return; }
+
+    const duree = parseInt(document.getElementById('duree-entree').value) || 10;
+    const btnE  = document.getElementById('btn-entree');
+    const btnS  = document.getElementById('btn-scan');
+    const box   = document.getElementById('box-entree');
+
+    btnE.disabled = true; btnE.textContent = '🟣 Mode entrée actif...'; btnE.classList.add('actif');
+    btnS.disabled = true;
+    box.classList.add('visible');
+    afficherEleves(eleves.map(e => ({ ...e, statut: 'scanning' })));
+    addLog(`Mode Entrée démarré — durée : ${duree} min. Appuie sur Q dans la fenêtre caméra pour terminer.`, 'warn');
+
+    // 1. Lancer le mode entrée (retourne immédiatement)
+    try {
+      await fetch('/api/mode_entree', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ cours_id: coursId, duree_minutes: duree })
+      });
+    } catch (e) {
+      addLog('Erreur démarrage : ' + e.message, 'err');
+      btnE.disabled = false; btnE.textContent = '🚪 Mode Entrée'; btnE.classList.remove('actif');
+      btnS.disabled = false; box.classList.remove('visible');
+      return;
+    }
+
+    // 2. Polling toutes les 2s pour voir si c'est terminé
+    const debut = Date.now();
+    const timerUI = setInterval(() => {
+      document.getElementById('s-duree').textContent = Math.round((Date.now() - debut) / 1000) + 's';
+    }, 1000);
+
+    const polling = setInterval(async () => {
+      try {
+        const res  = await fetch('/api/mode_entree/statut');
+        const data = await res.json();
+
+        // Mise à jour live des présents
+        if (data.noms && data.noms.length > 0) {
+          const elevesStatut = eleves.map(e => ({
+            ...e,
+            statut: data.noms.includes(`${e.prenom} ${e.nom}`) ? 'present' : 'scanning'
+          }));
+          afficherEleves(elevesStatut);
+          document.getElementById('s-present').textContent = data.presents;
+        }
+
+        if (data.erreur) {
+          addLog('Erreur : ' + data.erreur, 'err');
+          clearInterval(polling); clearInterval(timerUI);
+          terminerModeEntree(btnE, btnS, box, data);
+        }
+
+        if (data.termine) {
+          clearInterval(polling); clearInterval(timerUI);
+          const elevesFinaux = eleves.map(e => ({
+            ...e,
+            statut: (data.noms || []).includes(`${e.prenom} ${e.nom}`) ? 'present' : 'absent'
+          }));
+          afficherEleves(elevesFinaux);
+          document.getElementById('s-present').textContent = data.presents;
+          document.getElementById('s-absent').textContent  = data.absents;
+          addLog(`Mode Entrée terminé — ${data.presents} présents, ${data.absents} absents`, 'ok');
+          terminerModeEntree(btnE, btnS, box, data);
+        }
+      } catch (e) {
+        // Serveur encore occupé, on réessaie
+      }
+    }, 2000);
+  }
+
+  function terminerModeEntree(btnE, btnS, box) {
+    btnE.disabled = false; btnE.textContent = '🚪 Mode Entrée'; btnE.classList.remove('actif');
+    btnS.disabled = false;
+    box.classList.remove('visible');
+  }
+
+  chargerEleves();
+</script>
+</body>
+</html>

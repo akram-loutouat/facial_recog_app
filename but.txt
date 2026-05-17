@@ -1,0 +1,8 @@
+1. Le prof ouvre l'app
+2. Il crée le cours
+3. Il clique "Lancer le scan"
+4. La webcam filme la salle pendant 5 secondes
+5. Elle prend UNE photo de toute la salle
+6. L'IA détecte TOUS les visages dans cette photo
+7. Elle compare chaque visage avec la base de données
+8. Résultat en quelques secondes → présents/absents
